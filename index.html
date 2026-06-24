@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>資優數學線上智能評測系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- KaTeX CSS & JS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.js"></script>
+  <style>
+    /* 微調動態過場動畫與 Canvas 光標 */
+    .fade-in {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-emerald-500 selection:text-white">
+
+  <!-- 頂部主導航欄 -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-3">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('home')">
+        <span class="text-3xl">🧮</span>
+        <div>
+          <h1 class="text-lg md:text-xl font-bold tracking-wider bg-gradient-to-r from-emerald-400 to-sky-400 bg-clip-text text-transparent">
+            資優數學線上評測系統
+          </h1>
+          <p class="text-[10px] text-slate-400">國中小卓越數學智能檢測與深度解析</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap gap-1 md:gap-2" id="main-nav">
+        <button onclick="switchTab('home')" id="nav-home" class="px-3 py-1.5 rounded-lg text-sm transition-all duration-200 bg-emerald-500 text-white font-bold">
+          🏠 模擬測驗
+        </button>
+        <button onclick="switchTab('wrongbook')" id="nav-wrongbook" class="px-3 py-1.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-slate-800 relative">
+          📚 錯題本
+          <span id="wrong-badge" class="hidden absolute -top-1.5 -right-1.5 bg-rose-500 text-white font-bold rounded-full text-[10px] w-5 h-5 flex items-center justify-center animate-pulse">0</span>
+        </button>
+        <button onclick="switchTab('browse')" id="nav-browse" class="px-3 py-1.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-slate-800">
+          🔍 題庫瀏覽
+        </button>
+        <button onclick="switchTab('stats')" id="nav-stats" class="px-3 py-1.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-slate-800">
+          📈 數據分析
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- KaTeX 載入狀態（備用，通常載入極快） -->
+  <div id="loading-katex" class="hidden bg-amber-50 border-b border-amber-200 text-amber-700 py-1.5 px-4 text-center text-xs font-semibold">
+    ⏳ 正在準備高精度 LaTeX 數學公式引擎，請稍候...
+  </div>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6" id="app-container">
+    <!-- 各個 Tab 面板會動態生成至此 -->
+  </main>
+
+  <!-- 手寫計算紙 (Scratchpad Overlay) -->
+  <div id="scratchpad-overlay" class="fixed inset-y-0 right-0 w-full sm:w-[450px] bg-white shadow-2xl z-50 flex flex-col border-l border-slate-200 transition-transform duration-300 translate-x-full">
+    <div class="flex justify-between items-center px-4 py-3 bg-slate-900 text-white">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">✏️</span>
+        <h3 class="font-bold text-sm sm:text-base">虛擬電子計算紙</h3>
+      </div>
+      <button onclick="toggleScratchpad(false)" class="p-1 hover:bg-slate-800 rounded text-slate-300">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+      </button>
+    </div>
+
+    <!-- 控制工具欄 -->
+    <div class="p-3 bg-slate-100 flex flex-wrap items-center gap-2 justify-between border-b border-slate-200 text-xs sm:text-sm">
+      <div class="flex items-center gap-1">
+        <!-- 色盤 -->
+        <button onclick="setCanvasColor('#3b82f6', this)" class="w-5 h-5 rounded-full bg-[#3b82f6] ring-2 ring-slate-400 scale-110 canvas-color-btn"></button>
+        <button onclick="setCanvasColor('#ef4444', this)" class="w-5 h-5 rounded-full bg-[#ef4444] canvas-color-btn"></button>
+        <button onclick="setCanvasColor('#10b981', this)" class="w-5 h-5 rounded-full bg-[#10b981] canvas-color-btn"></button>
+        <button onclick="setCanvasColor('#1e293b', this)" class="w-5 h-5 rounded-full bg-[#1e293b] canvas-color-btn"></button>
+        <!-- 橡皮擦 -->
+        <button onclick="setCanvasColor('#ffffff', this)" class="px-2 py-1 rounded text-xs border border-slate-300 bg-white canvas-color-btn">
+          🧽 橡皮擦
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input type="range" min="2" max="12" value="3" id="canvas-linewidth" oninput="updateLineWidth(this.value)" class="w-16 sm:w-24 accent-slate-800">
+        <span id="linewidth-display" class="text-xs text-slate-600">3px</span>
+      </div>
+
+      <div class="flex gap-1">
+        <button onclick="undoCanvas()" id="canvas-undo-btn" disabled class="p-1 px-2 bg-white border rounded border-slate-300 hover:bg-slate-50 disabled:opacity-40 text-xs sm:text-sm">
+          ↩️ 復原
+        </button>
+        <button onclick="clearCanvas()" class="p-1 px-2 bg-rose-50 text-rose-600 border rounded border-rose-200 hover:bg-rose-100 font-semibold text-xs sm:text-sm">
+          🗑️ 清除
+        </button>
+      </div>
+    </div>
+
+    <!-- 畫布區域 -->
+    <div class="flex-1 bg-slate-50 p-2 overflow-hidden relative">
+      <canvas id="scratchpad-canvas" class="w-full h-full border border-slate-300 rounded bg-white shadow-sm cursor-crosshair"></canvas>
+    </div>
+    <div class="p-2 text-center text-xs text-slate-500 bg-slate-100">
+      可以用手指或滑鼠直接在上方書寫算式或繪製草圖
+    </div>
+  </div>
+
+  <!-- 頁腳 -->
+  <footer class="bg-slate-900 text-slate-500 py-6 border-t border-slate-800 text-center text-xs mt-auto">
+    <p class="mb-2">© 2026 資優數學線上評測系統 (台灣版) - 卓越奧林匹亞與思維檢測</p>
+    <p class="text-[10px] text-slate-600">Powered by Gemini Engine • LaTeX 與動態手寫計算紙支援</p>
+  </footer>
+
+  <!-- ==========================================
+       JavaScript 業務邏輯與數據渲染
+       ========================================== -->
+  <script>
+    // --- 1. 確定性隨機數生成器 (LCG) ---
+    function seededRandom(seed) {
+      const x = Math.sin(seed) * 10000;
+      return x - Math.floor(x);
+    }
+
+    function getRandomInt(seed, min, max) {
+      const r = seededRandom(seed);
+      return Math.floor(r * (max - min + 1)) + min;
+    }
+
+    // --- 2. 題庫生成器 ---
+    function generate200Questions() {
+      const qBank = [];
+      let qId = 1;
+
+      // 範疇 1: 數論基礎 (1 - 50 題)
+      for (let i = 1; i <= 50; i++) {
+        const seed = 1000 + i;
+        const type = i % 5;
+        
+        if (type === 0) {
+          const base = getRandomInt(seed, 3, 9);
+          const exp = getRandomInt(seed + 1, 100, 2026);
+          const cycle = [];
+          let current = base % 10;
+          while (!cycle.includes(current)) {
+            cycle.push(current);
+            current = (current * base) % 10;
+          }
+          const cycleLen = cycle.length;
+          const rem = exp % cycleLen;
+          const ansVal = rem === 0 ? cycle[cycleLen - 1] : cycle[rem - 1];
+          
+          const options = [ansVal, (ansVal + 2) % 10, (ansVal + 4) % 10, (ansVal + 7) % 10].map(String);
+          const uniqueOpts = Array.from(new Set(options));
+          while (uniqueOpts.length < 4) {
+            let randOpt = String(getRandomInt(seed + uniqueOpts.length, 0, 9));
+            if (!uniqueOpts.includes(randOpt)) uniqueOpts.push(randOpt);
+          }
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "數論基礎",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `求 $${base}^{${exp}}$ 的個位數字是多少？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `我們需要求 $${base}^{${exp}}$ 的個位數字：\n1. 觀察 $${base}$ 的乘方個位數規律：其循環週期為 $${cycle.join(', ')}$，週期長度為 $${cycleLen}$。\n2. 將指數 $${exp}$ 除以週期 $${cycleLen}$：$${exp} \\div ${cycleLen} = ${Math.floor(exp/cycleLen)} \\dots ${rem}$。\n3. 餘數為 $${rem}$，因此個位數字對應循環中的第 $${rem === 0 ? cycleLen : rem}$ 個數字，即為 $${ansVal}$。`,
+            svg: null
+          });
+        } else if (type === 1) {
+          const p1 = getRandomInt(seed, 3, 5);
+          const p2 = p1 === 3 ? 5 : (p1 === 5 ? 7 : 5);
+          const r1 = getRandomInt(seed + 1, 1, p1 - 1);
+          const r2 = getRandomInt(seed + 2, 1, p2 - 1);
+          let N = 1;
+          while (N < 200) {
+            if (N % p1 === r1 && N % p2 === r2) break;
+            N++;
+          }
+          const options = [N, N + p1*p2, N + 2*p1*p2, N - 5 > 0 ? N - 5 : N + 12].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(N));
+
+          qBank.push({
+            id: qId++,
+            category: "數論基礎",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `有一個正整數，它被 $${p1}$ 除餘 $${r1}$，被 $${p2}$ 除餘 $${r2}$。求滿足此條件的最小正整數是多少？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `設此正整數為 $N$：\n1. 根據題意：$N \\equiv ${r1} \\pmod{${p1}}$ 且 $N \\equiv ${r2} \\pmod{${p2}}$。\n2. 我們可以列舉滿足 $N \\equiv ${r2} \\pmod{${p2}}$ 的數：$${r2}, ${r2+p2}, ${r2+2*p2}, \\dots$\n3. 在其中尋找除以 $${p1}$ 餘 $${r1}$ 的最小數。經過驗算，最小的數即為 $${N}$。`,
+            svg: null
+          });
+        } else if (type === 2) {
+          const p1 = 2;
+          const p2 = 3;
+          const exp1 = getRandomInt(seed, 2, 4);
+          const exp2 = getRandomInt(seed + 1, 1, 3);
+          const N = Math.pow(p1, exp1) * Math.pow(p2, exp2);
+          const ansVal = (exp1 + 1) * (exp2 + 1);
+          const options = [ansVal, ansVal + 2, exp1 * exp2, (exp1+1)+(exp2+1)].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "數論基礎",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `求正整數 $${N}$ 的正因數共有多少個？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 將 $${N}$ 進行質因數分解：$${N} = {${p1}}^{${exp1}} \\times {${p2}}^{${exp2}}$。\n2. 利用正因數個數公式：將各質因數的指數加 $1$ 後相乘。\n3. 計算：$(${exp1} + 1) \\times (${exp2} + 1) = ${exp1 + 1} \\times ${exp2 + 1} = ${ansVal}$。因此正因數共有 $${ansVal}$ 個。`,
+            svg: null
+          });
+        } else if (type === 3) {
+          const N = getRandomInt(seed, 30, 120);
+          let temp = N;
+          let zeros = 0;
+          while (temp >= 5) {
+            zeros += Math.floor(temp / 5);
+            temp = Math.floor(temp / 5);
+          }
+          const options = [zeros, zeros - 1, zeros + 2, zeros + 5].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(zeros));
+
+          qBank.push({
+            id: qId++,
+            category: "數論基礎",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `求 $${N}!$ （即 $1 \\times 2 \\times 3 \\times \\dots \\times ${N}$）的值末尾連續零的個數。`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 乘積末尾零的個數取決於質因數分解中 $2$ 和 $5$ 的指數，由於 $2$ 的個數顯著多於 $5$，我們只需計算 $5$ 的個數。\n2. 在 $1$ 到 $${N}$ 中，$5$ 的倍數有 $\\lfloor ${N}/5 \\rfloor = ${Math.floor(N/5)}$ 個；$25$ 的倍數有 $\\lfloor ${N}/25 \\rfloor = ${Math.floor(N/25)}$ 個。\n3. 總計 $5$ 的個數為 $${Math.floor(N/5)} + ${Math.floor(N/25)} = ${zeros}$。故末尾有 $${zeros}$ 個零。`,
+            svg: null
+          });
+        } else {
+          const numer = getRandomInt(seed, 1, 9);
+          const ansNumer = numer;
+          const ansDenom = 9;
+          const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
+          const g = gcd(ansNumer, ansDenom);
+          const finalNumer = ansNumer / g;
+          const finalDenom = ansDenom / g;
+          const ansVal = finalNumer + finalDenom;
+
+          const options = [ansVal, ansVal + 3, ansVal * 2, ansVal - 2].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "數論基礎",
+            difficulty: "中",
+            question: `將循環小數 $0.\\overline{${numer}}$ 化為最簡分數後，其「分子與分母的和」是多少？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 將循環小數化為分數：$0.\\overline{${numer}} = \\frac{${numer}}{9}$。\n2. 尋找其最大公因數進行約分：$\\text{gcd}(${numer}, 9) = ${g}$。\n3. 約分後的最簡分數為 $\\frac{${finalNumer}}{${finalDenom}}$。\n4. 分子與分母的和為 $${finalNumer} + ${finalDenom} = ${ansVal}$。`,
+            svg: null
+          });
+        }
+      }
+
+      // 範疇 2: 幾何圖形 (51 - 100 題)
+      for (let i = 1; i <= 50; i++) {
+        const seed = 2000 + i;
+        const type = i % 5;
+
+        if (type === 0) {
+          const R = getRandomInt(seed, 8, 15);
+          const r = getRandomInt(seed + 1, 3, 7);
+          const ansVal = R * R - r * r;
+          const options = [`${ansVal}\\pi`, `${ansVal + 12}\\pi`, `${R*R + r*r}\\pi`, `${(R-r)*(R-r)}\\pi`];
+          const uniqueOpts = Array.from(new Set(options));
+          const ansIdx = uniqueOpts.indexOf(`${ansVal}\\pi`);
+
+          qBank.push({
+            id: qId++,
+            category: "幾何圖形",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `如下圖所示，大圓半徑 $R = ${R}$，小圓半徑 $r = ${r}$，求陰影部分（圓環）的面積是多少？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 大圓的面積為 $\\pi R^2 = \\pi \\times {${R}}^2 = ${R*R}\\pi$。\n2. 小圓的面積為 $\\pi r^2 = \\pi \\times {${r}}^2 = ${r*r}\\pi$。\n3. 陰影圓環面積為大圓面積減去小圓面積：$${R*R}\\pi - ${r*r}\\pi = ${ansVal}\\pi$。`,
+            svg: { type: "circle_ring", R, r }
+          });
+        } else if (type === 1) {
+          const W = getRandomInt(seed, 12, 20);
+          const H = getRandomInt(seed + 1, 8, 15);
+          const ansVal = (W * H) / 2;
+          const options = [`${ansVal}`, `${W * H}`, `${ansVal - 10}`, `${(W + H) * 2}`].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "幾何圖形",
+            difficulty: i < 15 ? "易" : (i < 38 ? "中" : "難"),
+            question: `如下圖所示，長方形的長為 $${W}$，寬為 $${H}$。求內部陰影三角形的面積。`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 長方形的總面積為 $\\text{長} \\times \\text{寬} = ${W} \\times ${H} = ${W*H}$。\n2. 觀察陰影三角形，其底邊與長方形的長相同為 $${W}$，高與長方形的寬相同為 $${H}$。\n3. 三角形面積公式為 $\\frac{\\text{底} \\times \\text{高}}{2} = \\frac{${W} \\times ${H}}{2} = ${ansVal}$。`,
+            svg: { type: "triangle_in_rect", W, H }
+          });
+        } else if (type === 2) {
+          const angle1 = getRandomInt(seed, 65, 125);
+          const ansVal = 180 - angle1;
+          const options = [`${ansVal}^\\circ`, `${angle1}^\\circ`, `${180 + angle1}^\\circ`, `${90 - Math.floor(ansVal/2)}^\\circ`];
+          const uniqueOpts = Array.from(new Set(options));
+          const ansIdx = uniqueOpts.indexOf(`${ansVal}^\\circ`);
+
+          qBank.push({
+            id: qId++,
+            category: "幾何圖形",
+            difficulty: "易",
+            question: `如下圖，直線 $L_1 \\parallel L_2$，截線 $M$ 與之相交。若已知 $\\angle 1 = ${angle1}^\\circ$，求同側內角 $\\angle 2$ 的度數。`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 根據平行線性質，兩平行線被一直線所截，其同側內角互補（和為 $180^\\circ$）。\n2. 因此，$\\angle 2 = 180^\\circ - \\angle 1 = 180^\\circ - ${angle1}^\\circ = ${ansVal}^\\circ$。`,
+            svg: { type: "intersecting_lines", angle1 }
+          });
+        } else if (type === 3) {
+          const S1 = getRandomInt(seed, 8, 12);
+          const ansVal = (S1 * S1) / 4;
+          const options = [`${ansVal}`, `${S1 * S1}`, `${S1 * 2}`, `${ansVal * 2}`].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "幾何圖形",
+            difficulty: "中",
+            question: `如下圖，有兩個邊長為 $${S1}$ 的正方形重疊。其中一個正方形的頂點恰好落在另一個正方形的中心點。求重疊陰影部分的面積。`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 當一個正方形的頂點放在另一個正方形的中心點時，不論旋轉角度如何，重疊部分的面積始終為該正方形總面積的 $\\frac{1}{4}$。\n2. 單個正方形的面積為 $${S1} \\times ${S1} = ${S1*S1}$。\n3. 陰影重疊面積為 $\\frac{1}{4} \\times ${S1*S1} = ${ansVal}$。`,
+            svg: { type: "overlapping_squares", S1 }
+          });
+        } else {
+          const a = getRandomInt(seed, 5, 12);
+          const b = a === 5 ? 12 : (a === 8 ? 15 : 24);
+          const c = Math.round(Math.sqrt(a*a + b*b));
+          const options = [c, c + 2, a + b, Math.max(a,b) + 1].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(c));
+
+          qBank.push({
+            id: qId++,
+            category: "幾何圖形",
+            difficulty: "中",
+            question: `在直角三角形中，兩條直角邊的長度分別為 $${a}$ 和 $${b}$。求斜邊的長度。`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 根據畢氏定理（勾股定理）：斜邊的平方等於兩直角邊平方和，即 $c^2 = a^2 + b^2$。\n2. 代入數據計算：$c^2 = {${a}}^2 + {${b}}^2 = ${a*a} + ${b*b} = ${a*a + b*b}$。\n3. 求平方根得到斜邊 $c = \\sqrt{${a*a + b*b}} = ${c}$。`,
+            svg: { type: "pythagoras", a, b }
+          });
+        }
+      }
+
+      // 範疇 3: 應用計算 (101 - 150 題)
+      for (let i = 1; i <= 50; i++) {
+        const seed = 3000 + i;
+        const type = i % 5;
+
+        if (type === 0) {
+          const heads = getRandomInt(seed, 20, 50);
+          const rabbits = getRandomInt(seed + 1, 5, heads - 5);
+          const chickens = heads - rabbits;
+          const feet = chickens * 2 + rabbits * 4;
+          const options = [rabbits, chickens, heads - 2, rabbits + 3].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(rabbits));
+
+          qBank.push({
+            id: qId++,
+            category: "應用計算",
+            difficulty: "易",
+            question: `雞兔同籠，共有頭 $${heads}$ 個，腳 $${feet}$ 隻。請問籠中兔子有幾隻？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `設雞有 $x$ 隻，兔有 $y$ 隻：\n1. 聯立方程式：\n   - $x + y = ${heads}$\n   - $2x + 4y = ${feet}$\n2. 由第一式得 $x = ${heads} - y$，代入第二式：\n   - $2(${heads} - y) + 4y = ${feet}$ \n   - $${heads * 2} - 2y + 4y = ${feet}$ \n   - $2y = ${feet - heads * 2}$ \n   - $y = ${rabbits}$。因此兔子有 $${rabbits}$ 隻。`,
+            svg: null
+          });
+        } else if (type === 1) {
+          const son = getRandomInt(seed, 10, 15);
+          const mult = 2;
+          const father = son * 3 - 5; 
+          const Y = father - mult * son;
+          const options = [Y, Y + 2, Y + 5, Math.abs(Y - 3)].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(Y));
+
+          qBank.push({
+            id: qId++,
+            category: "應用計算",
+            difficulty: "中",
+            question: `今年父親的年齡是 $${father}$ 歲，兒子的年齡是 $${son}$ 歲。請問多少年後，父親的年齡恰好是兒子年齡的 $${mult}$ 倍？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 設 $x$ 年後父親的年齡是兒子年齡的 $$${mult}$ 倍。\n2. 列出方程：$${father} + x = ${mult} \\times (${son} + x)$。\n3. 展開並整理：\n   - $${father} + x = ${mult * son} + ${mult}x$\n   - $x = ${father} - ${mult * son} = ${Y}$。\n4. 所以在 $${Y}$ 年後，父親的年齡恰好是兒子的 $$${mult}$ 倍。`,
+            svg: null
+          });
+        } else if (type === 2) {
+          const x = getRandomInt(seed, 6, 10);
+          const y = x * 2;
+          const ansVal = Number(((x * y) / (x + y)).toFixed(1));
+          const options = [`${ansVal}`, `${x + y}`, `${Math.floor((x + y)/2)}`, `${(ansVal + 1.5).toFixed(1)}`];
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(`${ansVal}`);
+
+          qBank.push({
+            id: qId++,
+            category: "應用計算",
+            difficulty: "中",
+            question: `一件工程，甲單獨做需要 $${x}$ 天完成，乙單獨做需要 $${y}$ 天完成。如果兩人合作，需要多少天可以完成？（四捨五入至小數點後第一位）`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 設總工程量為 $1$。甲每天的效率為 $\\frac{1}{${x}}$，乙每天的效率為 $\\frac{1}{${y}}$。\n2. 兩人合作的效率和為 $\\frac{1}{${x}} + \\frac{1}{${y}} = \\frac{${x} + ${y}}{${x} \\times ${y}} = \\frac{${x + y}}{${x * y}}$。\n3. 合作完成所需天數為 $\\frac{${x * y}}{${x + y}} = \\frac{${x * y}}{${x + y}} \\approx ${ansVal}$ 天。`,
+            svg: null
+          });
+        } else if (type === 3) {
+          const L = getRandomInt(seed, 200, 1000);
+          const D = getRandomInt(seed + 1, 15, 30);
+          const numSpaces = Math.floor(L / D);
+          const singleSide = numSpaces + 1;
+          const ansVal = singleSide * 2;
+          const options = [ansVal, ansVal - 2, numSpaces * 2, (numSpaces - 1) * 2].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "應用計算",
+            difficulty: "易",
+            question: `在一條長 $${L}$ 公尺的筆直道路「兩旁」每隔 $${D}$ 公尺種一棵樹。若道路的「兩端都種」，共需要種多少棵樹？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 首先計算單側的間隔數：$${L} \\div ${D} = ${numSpaces}$ 個間隔（無餘數部分）。\n2. 由於「兩端都種」，單側所需樹木數為：$\\text{間隔數} + 1 = ${numSpaces} + 1 = ${singleSide}$ 棵。\n3. 題目要求道路「兩旁」都種，因此總樹木數為單側的雙倍：$${singleSide} \\times 2 = ${ansVal}$ 棵。`,
+            svg: null
+          });
+        } else {
+          const H = getRandomInt(seed, 10, 25);
+          const U = getRandomInt(seed + 1, 4, 6);
+          const D = U - getRandomInt(seed + 2, 1, 2);
+          let current = 0;
+          let days = 0;
+          while (true) {
+            days++;
+            current += U;
+            if (current >= H) break;
+            current -= D;
+          }
+          const options = [days, days + 1, days - 1, Math.ceil(H / (U-D))].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(days));
+
+          qBank.push({
+            id: qId++,
+            category: "應用計算",
+            difficulty: "中",
+            question: `一隻青蛙在深 $${H}$ 公尺的井底。它白天向上爬 $${U}$ 公尺，晚上睡著時下滑 $${D}$ 公尺。請問青蛙需要多少天才能爬出井口？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 設青蛙在第 $N$ 天白天爬出井。在此之前，它在前 $N-1$ 天淨爬升的高度為 $(N-1) \\times (${U} - ${D})$ 公尺。\n2. 在第 $N$ 天白天，它再爬上 $${U}$ 公尺，即達到或超過井深 $${H}$ 公尺。\n3. 計算過程：在最後一天前，井剩餘高度應小於或等於 $${U}$。經逐日模擬：前 $${days - 1}$ 天共爬升 $${(days - 1) * (U - D)}$ 公尺，剩下 $${H - (days - 1) * (U - D)}$ 公尺，第 $${days}$ 天白天一口氣爬升 $${U}$ 公尺成功出井。故需 $${days}$ 天。`,
+            svg: null
+          });
+        }
+      }
+
+      // 範疇 4: 邏輯與組合 (151 - 200 題)
+      for (let i = 1; i <= 50; i++) {
+        const seed = 4000 + i;
+        const type = i % 5;
+
+        if (type === 0) {
+          const r_cnt = getRandomInt(seed, 6, 10);
+          const y_cnt = getRandomInt(seed + 1, 8, 12);
+          const b_cnt = getRandomInt(seed + 2, 5, 9);
+          const k = 3;
+          const ansVal = (k - 1) * 3 + 1;
+          const options = [ansVal, ansVal + 3, r_cnt + y_cnt, k * 3].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "邏輯與組合",
+            difficulty: "中",
+            question: `袋子裡裝有紅球 $${r_cnt}$ 個、黃球 $${y_cnt}$ 個、藍球 $${b_cnt}$ 個。請問最少要盲摸取出多少個球，才能「保證」其中一定有 $${k}$ 個同顏色的球？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `利用抽屜原理（最差情況分析法）：\n1. 為了「不滿足」有 $${k}$ 個同色球，最倒楣的情況是每種顏色的球都剛好摸出了 $${k-1} = 2$ 個。\n2. 此時共摸出了 $3 \\times 2 = 6$ 個球，包含紅、黃、藍各 $2$ 個。\n3. 此時袋中不論再摸出哪一種顏色的任何一個球，都會使該顏色球的數量達到 $3$ 個。\n4. 因此最少需摸出 $6 + 1 = ${ansVal}$ 個球。`,
+            svg: null
+          });
+        } else if (type === 1) {
+          const N = getRandomInt(seed, 8, 15);
+          const ansVal = (N * (N - 1)) / 2;
+          const options = [ansVal, N * N, N * (N - 1), ansVal - N].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "邏輯與組合",
+            difficulty: "易",
+            question: `有 $${N}$ 位資優數學夏令營的同學聚會，大家見面時每兩人都握手一次。請問總共進行了多少次握手？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 這是一個組合學問題：在 $${N}$ 個人中任意選擇 $2$ 人進行握手，即求 $C^{${N}}_2$。\n2. 計算公式為 $\\frac{N(N-1)}{2}$。\n3. 代入 $N = ${N}$：$\\frac{${N} \\times (${N} - 1)}{2} = \\frac{${N} \\times ${N - 1}}{2} = ${ansVal}$ 次。`,
+            svg: null
+          });
+        } else if (type === 2) {
+          const stairs = getRandomInt(seed, 6, 10);
+          const fib = [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144];
+          const ansVal = fib[stairs];
+          const options = [ansVal, ansVal + 3, stairs * 2, stairs * stairs].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "邏輯與組合",
+            difficulty: "中",
+            question: `小明上樓梯，他每次可以跨 $1$ 階或 $2$ 階。請問他要登上 $${stairs}$ 階的樓梯，共有多少種不同的走法？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 設登上 $n$ 階樓梯的走法為 $a_n$ 階。\n2. 登上第 $n$ 階的最後一步只有兩種情況：跨 $1$ 階（此時走法數為 $a_{n-1}$）或跨 $2$ 階（此時走法數為 $a_{n-2}$）。\n3. 因此遞迴關係式為：$a_n = a_{n-1} + a_{n-2}$（費氏數列）。\n4. 列出前幾項：$a_1 = 1$, $a_2 = 2$, $a_3 = 3$, $a_4 = 5$, $a_5 = 8$, $a_6 = 13$, $a_7 = 21$, $a_8 = 34$, $a_9 = 55$, $a_{10} = 89$。對於 $${stairs}$ 階，走法數為 $${ansVal}$。`,
+            svg: null
+          });
+        } else if (type === 3) {
+          const W = getRandomInt(seed, 3, 5);
+          const H = getRandomInt(seed + 1, 2, 4);
+          const fact = (n) => n <= 1 ? 1 : n * fact(n - 1);
+          const ansVal = fact(W + H) / (fact(W) * fact(H));
+          const options = [ansVal, ansVal + 5, W * H, (W+1)*(H+1)].map(String);
+          const uniqueOpts = Array.from(new Set(options)).sort((a,b) => Number(a)-Number(b));
+          const ansIdx = uniqueOpts.indexOf(String(ansVal));
+
+          qBank.push({
+            id: qId++,
+            category: "邏輯與組合",
+            difficulty: "難",
+            question: `如下圖所示，在一個 $${W} \\times ${H}$ 的矩形棋盤網格中，從左下角 $A$ 沿著格線走到右上角 $B$，且只能向右或向上移動。請問共有多少種不同的捷徑走法？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 從左下角 $A$ 到右上角 $B$，總共必須向右走 $${W}$ 步，向上走 $${H}$ 步，總步數為 $${W} + ${H} = ${W+H}$ 步。\n2. 捷徑走法總數等於在 $${W+H}$ 步中任意挑選 $${W}$ 步向右的組合數，即 $C^{${W+H}}_{${W}}$。\n3. 計算：$\\frac{(${W}+${H})!}{${W}! \\times ${H}!} = \\frac{${W+H}!}{${W}! \\times ${H}!} = ${ansVal}$ 種。`,
+            svg: { type: "grid_path", W, H }
+          });
+        } else {
+          const sumVal = getRandomInt(seed, 8, 10);
+          let ways = 0;
+          for (let d1 = 1; d1 <= 6; d1++) {
+            for (let d2 = 1; d2 <= 6; d2++) {
+              if (d1 + d2 === sumVal) ways++;
+            }
+          }
+          const totalWays = 36;
+          const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
+          const g = gcd(ways, totalWays);
+          const ansVal = `\\frac{${ways/g}}{${totalWays/g}}`;
+
+          const options = [ansVal, `\\frac{${ways}}{18}`, `\\frac{1}{6}`, `\\frac{5}{12}`];
+          const uniqueOpts = Array.from(new Set(options));
+          const ansIdx = uniqueOpts.indexOf(ansVal);
+
+          qBank.push({
+            id: qId++,
+            category: "邏輯與組合",
+            difficulty: "中",
+            question: `同時擲兩顆公正的標準六面骰子，請問兩顆骰子出現的「點數之和為 $${sumVal}$」的機率是多少？`,
+            options: uniqueOpts,
+            answer: ansIdx,
+            explanation: `1. 兩顆骰子點數的所有可能組合總數為 $6 \\times 6 = 36$ 種。\n2. 列舉點數之和為 $${sumVal}$ 的情況：\n   - 當點數和為 $${sumVal}$ 時，組合有：` + 
+              (sumVal === 8 ? `$(2,6), (3,5), (4,4), (5,3), (6,2)$ 共 5 種` :
+               sumVal === 9 ? `$(3,6), (4,5), (5,4), (6,3)$ 共 4 種` :
+               `$(4,6), (5,5), (6,4)$ 共 3 種`) + 
+              `。\n3. 因此機率為 $\\frac{${ways}}{36}$，約分化簡後得到 $${ansVal}$。`,
+            svg: null
+          });
+        }
+      }
+
+      return qBank;
+    }
+
+    // --- 3. 系統核心 State 變數 ---
+    const qBank = generate200Questions();
+    
+    let state = {
+      activeTab: 'home',
+      selectedCategory: '全部',
+      selectedDifficulty: '全部',
+      questionCount: 10,
+      testMode: 'practice', // 'practice' | 'exam'
+      currentTestQuestions: [],
+      currentQuestionIdx: 0,
+      userAnswers: {}, // qId -> optionIndex
+      bookmarked: {}, // qId -> bool
+      elapsedTime: 0,
+      timerIntervalId: null,
+      wrongBook: JSON.parse(localStorage.getItem('math_quiz_wrong_book_v2')) || [],
+      stats: JSON.parse(localStorage.getItem('math_quiz_stats_v2')) || {
+        correctCount: 0,
+        incorrectCount: 0,
+        examsTaken: 0,
+        topicStats: {}
+      }
+    };
+
+    // --- 4. 持久化存檔輔助函數 ---
+    function saveStats() {
+      localStorage.setItem('math_quiz_stats_v2', JSON.stringify(state.stats));
+    }
+    function saveWrongBook() {
+      localStorage.setItem('math_quiz_wrong_book_v2', JSON.stringify(state.wrongBook));
+      updateWrongBadge();
+    }
+    function updateWrongBadge() {
+      const badge = document.getElementById('wrong-badge');
+      if (badge) {
+        if (state.wrongBook.length > 0) {
+          badge.textContent = state.wrongBook.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+    }
+
+    // --- 5. LaTeX 智能公式解析渲染 ---
+    function renderMathFormulas() {
+      const container = document.getElementById('app-container');
+      if (!container) return;
+
+      // 遍歷具有 latex-text 屬性的節點
+      const elements = container.querySelectorAll('.latex-text');
+      elements.forEach(el => {
+        const text = el.getAttribute('data-text');
+        if (!text) return;
+        
+        try {
+          // 依據 $...$ 或是 $$...$$ 拆分字串
+          const parts = text.split(/(\$\$[\s\S]+?\$\$|\$[\s\S]+?\$)/g);
+          const renderedHTML = parts.map(part => {
+            if (part.startsWith('$$') && part.endsWith('$$')) {
+              const math = part.slice(2, -2);
+              if (window.katex) {
+                return `<div class="my-3 text-center overflow-x-auto p-1 bg-white rounded-md shadow-inner">${window.katex.renderToString(math, { displayMode: true, throwOnError: false })}</div>`;
+              }
+              return part;
+            } else if (part.startsWith('$') && part.endsWith('$')) {
+              const math = part.slice(1, -1);
+              if (window.katex) {
+                return window.katex.renderToString(math, { displayMode: false, throwOnError: false });
+              }
+              return part;
+            }
+            return part;
+          }).join('');
+          
+          el.innerHTML = renderedHTML;
+        } catch (err) {
+          el.textContent = text;
+        }
+      });
+    }
+
+    // --- 6. SVG 幾何圖形動態渲染器 ---
+    function getSvgHtml(config) {
+      if (!config) return "";
+      const strokeColor = "#334155"; // Slate 700
+      const fillColor = "rgba(16, 185, 129, 0.25)"; // Emerald 25%
+
+      if (config.type === "circle_ring") {
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="220" height="220" viewBox="0 0 200 200" class="max-w-full">
+              <circle cx="100" cy="100" r="80" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2" />
+              <circle cx="100" cy="100" r="45" fill="#ffffff" stroke="${strokeColor}" stroke-width="2" />
+              <circle cx="100" cy="100" r="2" fill="#000" />
+              <line x1="100" y1="100" x2="145" y2="100" stroke="#f43f5e" stroke-width="1.5" stroke-dasharray="2,2" />
+              <text x="120" y="92" class="text-xs font-bold" fill="#e11d48">r=${config.r}</text>
+              <line x1="100" y1="100" x2="100" y2="20" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="2,2" />
+              <text x="105" y="55" class="text-xs font-bold" fill="#0369a1">R=${config.R}</text>
+            </svg>
+          </div>
+        `;
+      } else if (config.type === "triangle_in_rect") {
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="240" height="160" viewBox="0 0 240 160" class="max-w-full">
+              <rect x="20" y="20" width="200" height="120" fill="none" stroke="${strokeColor}" stroke-width="2" />
+              <polygon points="20,140 150,20 220,140" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2" />
+              <text x="110" y="155" class="text-xs font-bold" fill="#334155">長 = ${config.W}</text>
+              <text x="5" y="85" class="text-xs font-bold" fill="#334155" transform="rotate(-90 5 85)">寬 = ${config.H}</text>
+              <text x="15" y="15" class="text-xs" fill="#64748b">A</text>
+              <text x="215" y="15" class="text-xs" fill="#64748b">B</text>
+            </svg>
+          </div>
+        `;
+      } else if (config.type === "intersecting_lines") {
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="240" height="150" viewBox="0 0 240 150" class="max-w-full">
+              <line x1="20" y1="40" x2="220" y2="40" stroke="${strokeColor}" stroke-width="2" />
+              <text x="225" y="44" class="text-xs font-bold" fill="#475569">L₁</text>
+              <line x1="20" y1="100" x2="220" y2="100" stroke="${strokeColor}" stroke-width="2" />
+              <text x="225" y="104" class="text-xs font-bold" fill="#475569">L₂</text>
+              <line x1="50" y1="130" x2="190" y2="20" stroke="#0f766e" stroke-width="2" />
+              <text x="195" y="24" class="text-xs font-bold" fill="#0f766e">M</text>
+              <path d="M 130,40 A 15,15 0 0,1 118,50" fill="none" stroke="#f43f5e" stroke-width="2" />
+              <text x="135" y="35" class="text-xs font-bold" fill="#e11d48">∠1 = ${config.angle1}°</text>
+              <path d="M 85,100 A 15,15 0 0,0 95,90" fill="none" stroke="#0284c7" stroke-width="2" />
+              <text x="65" y="90" class="text-xs font-bold" fill="#0369a1">∠2 = ?</text>
+            </svg>
+          </div>
+        `;
+      } else if (config.type === "overlapping_squares") {
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="200" height="200" viewBox="0 0 200 200" class="max-w-full">
+              <rect x="30" y="30" width="100" height="100" fill="none" stroke="${strokeColor}" stroke-width="2" />
+              <text x="20" y="85" class="text-xs" fill="#64748b">S=${config.S1}</text>
+              <circle cx="80" cy="80" r="3" fill="#f43f5e" />
+              <rect x="80" y="80" width="100" height="100" fill="none" stroke="${strokeColor}" stroke-width="2" />
+              <rect x="80" y="80" width="50" height="50" fill="${fillColor}" stroke="none" />
+              <text x="95" y="110" class="text-xs font-bold" fill="#047857">陰影</text>
+            </svg>
+          </div>
+        `;
+      } else if (config.type === "pythagoras") {
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="200" height="160" viewBox="0 0 200 160" class="max-w-full">
+              <polygon points="40,30 40,130 160,130" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2" />
+              <polyline points="40,120 50,120 50,130" fill="none" stroke="${strokeColor}" stroke-width="1.5" />
+              <text x="15" y="85" class="text-xs font-bold" fill="#334155">a = ${config.a}</text>
+              <text x="90" y="145" class="text-xs font-bold" fill="#334155">b = ${config.b}</text>
+              <text x="110" y="75" class="text-xs font-bold" fill="#e11d48">c = ?</text>
+            </svg>
+          </div>
+        `;
+      } else if (config.type === "grid_path") {
+        const linesX = [];
+        const linesY = [];
+        const stepX = 140 / config.W;
+        const stepY = 100 / config.H;
+        for (let i = 0; i <= config.W; i++) linesX.push(30 + i * stepX);
+        for (let i = 0; i <= config.H; i++) linesY.push(30 + i * stepY);
+
+        let gridLines = "";
+        linesX.forEach(x => {
+          gridLines += `<line x1="${x}" y1="30" x2="${x}" y2="130" stroke="#94a3b8" stroke-width="1.5" />`;
+        });
+        linesY.forEach(y => {
+          gridLines += `<line x1="30" y1="${y}" x2="170" y2="${y}" stroke="#94a3b8" stroke-width="1.5" />`;
+        });
+
+        return `
+          <div class="flex justify-center my-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <svg width="220" height="160" viewBox="0 0 200 160" class="max-w-full">
+              ${gridLines}
+              <circle cx="30" cy="130" r="5" fill="#f43f5e" />
+              <text x="15" y="135" class="text-xs font-bold" fill="#e11d48">A</text>
+              <circle cx="170" cy="30" r="5" fill="#0284c7" />
+              <text x="178" y="35" class="text-xs font-bold" fill="#0284c7">B</text>
+            </svg>
+          </div>
+        `;
+      }
+      return "";
+    }
+
+    // --- 7. 單頁面導航與渲染切換 ---
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      
+      // 更新 Tab 按鈕樣式
+      const navButtons = document.querySelectorAll('#main-nav button');
+      navButtons.forEach(btn => {
+        btn.className = "px-3 py-1.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-slate-800 relative";
+      });
+      
+      const activeBtn = document.getElementById(`nav-${tabName}`);
+      if (activeBtn) {
+        activeBtn.className = "px-3 py-1.5 rounded-lg text-sm transition-all duration-200 bg-emerald-500 text-white font-bold relative";
+      }
+
+      // 中止進行中測驗的計時器
+      if (tabName !== 'test' && state.timerIntervalId) {
+        clearInterval(state.timerIntervalId);
+        state.timerIntervalId = null;
+      }
+
+      // 執行各頁面專屬渲染
+      if (tabName === 'home') renderHome();
+      else if (tabName === 'test') renderTest();
+      else if (tabName === 'result') renderResult();
+      else if (tabName === 'wrongbook') renderWrongBook();
+      else if (tabName === 'browse') renderBrowse();
+      else if (tabName === 'stats') renderStats();
+    }
+
+    // --- 8. 頁面 1: 首頁主控台 ---
+    function renderHome() {
+      const container = document.getElementById('app-container');
+      
+      // 計算累計正確率
+      const totalAnswers = state.stats.correctCount + state.stats.incorrectCount;
+      const avgRate = totalAnswers > 0 ? Math.round((state.stats.correctCount / totalAnswers) * 100) : 0;
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 fade-in">
+          <!-- 左側：測驗設定 -->
+          <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+            <h2 class="text-xl font-bold border-b border-slate-100 pb-4 mb-6 flex items-center gap-2 text-slate-800">
+              <span>🎯</span> 建立專屬數學評測
+            </h2>
+
+            <div class="space-y-6">
+              <!-- 領域選擇 -->
+              <div>
+                <label class="block text-sm font-semibold text-slate-600 mb-2">1. 選擇數學領域範疇</label>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="category-selector">
+                  ${["全部", "數論基礎", "幾何圖形", "應用計算", "邏輯與組合"].map(cat => `
+                    <button onclick="setCategory('${cat}')" class="py-3 px-2 rounded-xl text-sm border text-center transition ${state.selectedCategory === cat ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold shadow-sm' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                      ${cat === "全部" ? "🌟 全綜合" : cat}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- 難易度選擇 -->
+              <div>
+                <label class="block text-sm font-semibold text-slate-600 mb-2">2. 調整難易度</label>
+                <div class="grid grid-cols-4 gap-2">
+                  ${["全部", "易", "中", "難"].map(diff => `
+                    <button onclick="setDifficulty('${diff}')" class="py-2 px-2 rounded-xl text-sm border text-center transition ${state.selectedDifficulty === diff ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                      ${diff === "全部" ? "全部難度" : `Level: ${diff}`}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- 題目數量 -->
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="text-sm font-semibold text-slate-600">3. 挑選評測題數</label>
+                  <span class="text-sm font-bold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full" id="question-count-badge">
+                    ${state.questionCount} 題
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-2 mb-3">
+                  ${[5, 10, 20, 50, 100, 200].map(num => `
+                    <button onclick="setQuestionCount(${num})" class="flex-1 min-w-[50px] py-2 rounded-lg text-xs font-semibold border text-center transition ${state.questionCount === num ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                      ${num} 題
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="flex items-center gap-3">
+                  <input type="range" min="5" max="200" step="5" value="${state.questionCount}" oninput="syncRangeInput(this.value)" class="flex-1 accent-emerald-500 cursor-pointer h-2 bg-slate-100 rounded-lg appearance-none">
+                  <span class="text-xs text-slate-400">滑動自訂 (5~200)</span>
+                </div>
+              </div>
+
+              <!-- 模式選擇 -->
+              <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div onclick="setTestMode('practice')" class="p-3 rounded-lg border-2 cursor-pointer transition ${state.testMode === "practice" ? 'bg-white border-emerald-500 shadow-sm' : 'border-transparent hover:bg-slate-100/50'}">
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="text-lg">⚡</span>
+                    <h4 class="font-bold text-sm text-slate-800">隨堂練習模式 (即時反饋)</h4>
+                  </div>
+                  <p class="text-xs text-slate-500">每題回答後立即判定對錯，並解鎖詳細的 LaTeX 步驟解析，適合自我檢索複習。</p>
+                </div>
+
+                <div onclick="setTestMode('exam')" class="p-3 rounded-lg border-2 cursor-pointer transition ${state.testMode === "exam" ? 'bg-white border-emerald-500 shadow-sm' : 'border-transparent hover:bg-slate-100/50'}">
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="text-lg">⏱️</span>
+                    <h4 class="font-bold text-sm text-slate-800">全模擬考試模式 (交卷計分)</h4>
+                  </div>
+                  <p class="text-xs text-slate-500">模擬會考環境，交卷後方能查看總體評估報告與所有解答與剖析。</p>
+                </div>
+              </div>
+
+              <!-- 開始 -->
+              <button onclick="startQuiz(false)" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl font-bold shadow-md hover:shadow-lg transition-all text-center text-base tracking-widest flex items-center justify-center gap-2">
+                🚀 開始線上評測 (題庫 200 題隨機抽取)
+              </button>
+            </div>
+          </div>
+
+          <!-- 右側：看板與錯題引導 -->
+          <div class="lg:col-span-4 flex flex-col gap-6">
+            <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-md relative overflow-hidden">
+              <div class="absolute top-0 right-0 w-24 h-24 bg-emerald-500 opacity-10 rounded-full blur-xl"></div>
+              <h3 class="font-bold text-base mb-4 flex items-center gap-2 border-b border-slate-800 pb-3">
+                <span>📊</span> 累計學習里程
+              </h3>
+              <div class="grid grid-cols-2 gap-4">
+                <div class="bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-slate-400 text-xs block">累計答對題數</span>
+                  <span class="text-2xl font-black text-emerald-400">${state.stats.correctCount}</span>
+                </div>
+                <div class="bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-slate-400 text-xs block">累計答錯題數</span>
+                  <span class="text-2xl font-black text-rose-400">${state.stats.incorrectCount}</span>
+                </div>
+                <div class="bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-slate-400 text-xs block">累計完成測驗</span>
+                  <span class="text-2xl font-black text-sky-400">${state.stats.examsTaken}</span>
+                </div>
+                <div class="bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-slate-400 text-xs block">平均正確率</span>
+                  <span class="text-2xl font-black text-amber-400">${avgRate}%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex-1 flex flex-col justify-between">
+              <div>
+                <h3 class="font-bold text-slate-800 text-base mb-2 flex items-center gap-2">
+                  <span>📖</span> 錯題重測本
+                </h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                  凡在評測中答錯的資優難題，都會自動彙整於此。您可以隨時啟動「錯題重測」，僅針對曾答錯的題目進行複習。
+                </p>
+              </div>
+              <div>
+                <div class="flex items-center justify-between bg-rose-50 border border-rose-100 p-3.5 rounded-xl mb-4">
+                  <span class="text-xs font-semibold text-rose-700">目前積存錯題</span>
+                  <span class="text-lg font-black text-rose-600">${state.wrongBook.length} 題</span>
+                </div>
+                <button onclick="startQuiz(true)" ${state.wrongBook.length === 0 ? 'disabled' : ''} class="w-full py-3 rounded-xl text-sm font-bold bg-rose-500 hover:bg-rose-600 text-white shadow disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none transition duration-150">
+                  🎯 立即進行錯題重測
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function setCategory(cat) {
+      state.selectedCategory = cat;
+      renderHome();
+    }
+    function setDifficulty(diff) {
+      state.selectedDifficulty = diff;
+      renderHome();
+    }
+    function setQuestionCount(num) {
+      state.questionCount = num;
+      renderHome();
+    }
+    function syncRangeInput(val) {
+      state.questionCount = Number(val);
+      const display = document.getElementById('question-count-badge');
+      if (display) display.textContent = val + ' 題';
+    }
+    function setTestMode(mode) {
+      state.testMode = mode;
+      renderHome();
+    }
+
+    // --- 9. 測驗引擎啟動 ---
+    function startQuiz(isWrongBookReTest = false) {
+      let pool = [];
+      if (isWrongBookReTest) {
+        const wrongIds = state.wrongBook.map(wb => wb.qId);
+        pool = qBank.filter(q => wrongIds.includes(q.id));
+      } else {
+        pool = qBank.filter(q => {
+          const catMatch = state.selectedCategory === "全部" || q.category === state.selectedCategory;
+          const diffMatch = state.selectedDifficulty === "全部" || q.difficulty === state.selectedDifficulty;
+          return catMatch && diffMatch;
+        });
+      }
+
+      if (pool.length === 0) {
+        alert("抱歉，目前篩選條件下沒有符合的試題。請調整篩選條件再試一次！");
+        return;
+      }
+
+      // 隨機排列並抽取指定題數
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      const limit = isWrongBookReTest ? pool.length : Math.min(state.questionCount, shuffled.length);
+      state.currentTestQuestions = shuffled.slice(0, limit);
+      state.currentQuestionIdx = 0;
+      state.userAnswers = {};
+      state.elapsedTime = 0;
+
+      // 啟動計時器
+      if (state.timerIntervalId) clearInterval(state.timerIntervalId);
+      state.timerIntervalId = setInterval(() => {
+        state.elapsedTime++;
+        const timerDisplay = document.getElementById('timer-display');
+        if (timerDisplay) {
+          timerDisplay.textContent = `⏱️ ${formatTime(state.elapsedTime)}`;
+        }
+      }, 1000);
+
+      switchTab('test');
+    }
+
+    function formatTime(totalSecs) {
+      const mins = Math.floor(totalSecs / 60);
+      const secs = totalSecs % 60;
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    // --- 10. 頁面 2: 測驗執行區 ---
+    function renderTest() {
+      const container = document.getElementById('app-container');
+      const q = state.currentTestQuestions[state.currentQuestionIdx];
+      const hasAnswered = state.userAnswers[q.id] !== undefined;
+
+      // 構建選項 HTML
+      let optionsHtml = q.options.map((option, idx) => {
+        const isSelected = state.userAnswers[q.id] === idx;
+        const isCorrectOption = idx === q.answer;
+        
+        let cardClass = "border-slate-200 hover:border-slate-300 hover:bg-slate-50/50";
+        let extraTag = "";
+
+        if (state.testMode === "practice") {
+          if (hasAnswered) {
+            if (isCorrectOption) {
+              cardClass = "border-emerald-500 bg-emerald-50 text-emerald-900";
+              extraTag = `<span class="text-emerald-600 font-bold text-sm">✓ 正確</span>`;
+            } else if (isSelected) {
+              cardClass = "border-rose-400 bg-rose-50 text-rose-900";
+              extraTag = `<span class="text-rose-600 font-bold text-sm">✗ 答錯</span>`;
+            } else {
+              cardClass = "border-slate-100 opacity-60";
+            }
+          } else if (isSelected) {
+            cardClass = "border-emerald-500 bg-emerald-50/50";
+          }
+        } else {
+          // 考試模式：純顯著標記選中狀態
+          if (isSelected) {
+            cardClass = "border-emerald-500 bg-emerald-50/80 ring-1 ring-emerald-500";
+          }
+        }
+
+        const disabledAttr = (state.testMode === "practice" && hasAnswered) ? "disabled" : "";
+
+        return `
+          <button onclick="selectOption(${idx})" ${disabledAttr} class="w-full text-left p-4 rounded-xl border-2 transition-all flex items-center justify-between group ${cardClass}">
+            <div class="flex items-center gap-3">
+              <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black border-2 transition ${
+                isSelected ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-slate-100 text-slate-500 border-slate-200 group-hover:bg-slate-200'
+              }">
+                ${["A", "B", "C", "D"][idx]}
+              </span>
+              <span class="text-sm font-medium latex-text" data-text="${option}"></span>
+            </div>
+            ${extraTag}
+          </button>
+        `;
+      }).join('');
+
+      // 即時解析
+      let explanationHtml = "";
+      if (state.testMode === "practice" && hasAnswered) {
+        explanationHtml = `
+          <div class="mt-6 bg-slate-50 p-4 rounded-xl border border-slate-200 fade-in">
+            <h4 class="font-bold text-slate-700 text-sm mb-2 flex items-center gap-1.5">
+              <span>💡</span> 題目解析：
+            </h4>
+            <div class="text-xs text-slate-600 leading-relaxed whitespace-pre-line latex-text" data-text="${q.explanation}"></div>
+          </div>
+        `;
+      }
+
+      // 下方控制導覽
+      const prevDisabled = state.currentQuestionIdx === 0 ? "disabled" : "";
+      const isLastQuestion = state.currentQuestionIdx === state.currentTestQuestions.length - 1;
+      const nextBtnHtml = isLastQuestion 
+        ? `<button onclick="submitExam()" class="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg font-bold text-sm shadow-md shadow-rose-100 transition">📥 提交試卷</button>`
+        : `<button onclick="nextQuestion()" class="px-4 py-2 text-sm font-semibold bg-slate-800 hover:bg-slate-950 text-white rounded-lg transition">下一題 ▶</button>`;
+
+      const isMarked = state.bookmarked[q.id];
+
+      // 右側快速跳轉板
+      const jumpButtonsHtml = state.currentTestQuestions.map((question, idx) => {
+        const isBtnAnswered = state.userAnswers[question.id] !== undefined;
+        const isBtnCurrent = state.currentQuestionIdx === idx;
+        const isBtnMarked = state.bookmarked[question.id];
+
+        let btnClass = "bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-100";
+        if (isBtnCurrent) {
+          btnClass = "bg-emerald-600 text-white ring-2 ring-emerald-300 border-emerald-600 font-bold";
+        } else if (isBtnMarked) {
+          btnClass = "bg-amber-100 text-amber-700 border-amber-300 font-semibold";
+        } else if (isBtnAnswered) {
+          btnClass = "bg-slate-800 text-white border-slate-800";
+        }
+
+        return `
+          <button onclick="jumpToQuestion(${idx})" class="py-2 rounded-lg text-xs font-semibold text-center border-2 transition ${btnClass}">
+            ${idx + 1}
+          </button>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 relative fade-in">
+          <!-- 左側主要題目面板 -->
+          <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between min-h-[500px]">
+            <div>
+              <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-black tracking-wide">
+                    ${q.category}
+                  </span>
+                  <span class="text-xs px-2 py-0.5 rounded font-bold ${
+                    q.difficulty === '易' ? 'bg-green-100 text-green-800' :
+                    q.difficulty === '中' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                  }">
+                    難度: ${q.difficulty}
+                  </span>
+                </div>
+                
+                <div id="timer-display" class="text-slate-600 font-mono font-bold text-sm bg-slate-100 px-3 py-1 rounded-full flex items-center gap-1">
+                  ⏱️ ${formatTime(state.elapsedTime)}
+                </div>
+              </div>
+
+              <div class="mb-6">
+                <div class="text-slate-400 text-xs font-bold uppercase mb-1">
+                  Question ${state.currentQuestionIdx + 1} of ${state.currentTestQuestions.length}
+                </div>
+                <div class="text-slate-800 font-medium text-lg leading-relaxed bg-slate-50/50 p-4 rounded-xl border border-slate-100/80 latex-text" data-text="${q.question}"></div>
+              </div>
+
+              <!-- SVG 輔助圖形 -->
+              ${getSvgHtml(q.svg)}
+
+              <!-- 選項清單 -->
+              <div class="space-y-3 mt-6">
+                ${optionsHtml}
+              </div>
+            </div>
+
+            <!-- 隨堂練習即時解析 -->
+            ${explanationHtml}
+
+            <!-- 底部按鈕控制列 -->
+            <div class="flex justify-between items-center border-t border-slate-100 pt-6 mt-6 gap-2">
+              <button onclick="prevQuestion()" ${prevDisabled} class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-30 transition">
+                ◀ 上一題
+              </button>
+
+              <div class="flex items-center gap-2">
+                <button onclick="toggleBookmark(${q.id})" class="p-2 rounded-lg border transition ${isMarked ? 'bg-amber-50 border-amber-300 text-amber-500' : 'border-slate-200 hover:bg-slate-50 text-slate-400'}" title="標記此題稍後做">
+                  ⭐ ${isMarked ? '已標記' : '標記此題'}
+                </button>
+                <button onclick="toggleScratchpad(true)" class="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition font-semibold text-xs sm:text-sm flex items-center gap-1">
+                  ✏️ 計算紙
+                </button>
+              </div>
+
+              ${nextBtnHtml}
+            </div>
+          </div>
+
+          <!-- 右側跳轉導航 -->
+          <div class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-col justify-between">
+            <div>
+              <h3 class="font-bold text-slate-800 text-base mb-4 border-b border-slate-100 pb-2">
+                🧩 題目快捷跳轉板
+              </h3>
+              <div class="grid grid-cols-5 gap-2 max-h-[300px] overflow-y-auto pr-1">
+                ${jumpButtonsHtml}
+              </div>
+            </div>
+
+            <div class="mt-8 bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2">
+              <div class="font-bold text-slate-700 mb-1">圖例說明</div>
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 bg-emerald-600 rounded"></span>
+                <span>當前挑戰中題目</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 bg-slate-800 rounded"></span>
+                <span>已作答題目</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 bg-amber-100 border border-amber-300 rounded"></span>
+                <span>星號標記（待重溫）</span>
+              </div>
+              <div class="pt-4 border-t border-slate-200 flex justify-between gap-2">
+                <button onclick="abortQuiz()" class="w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-center font-bold">
+                  ⏹ 中止並返回
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // 解析 LaTeX 符號
+      renderMathFormulas();
+    }
+
+    function selectOption(optIdx) {
+      const q = state.currentTestQuestions[state.currentQuestionIdx];
+      if (state.testMode === "practice" && state.userAnswers[q.id] !== undefined) return;
+
+      state.userAnswers[q.id] = optIdx;
+
+      // 隨堂即時反饋
+      if (state.testMode === "practice") {
+        const isCorrect = optIdx === q.answer;
+        
+        // 累計歷史數據
+        state.stats.correctCount += isCorrect ? 1 : 0;
+        state.stats.incorrectCount += isCorrect ? 0 : 1;
+        
+        if (!state.stats.topicStats[q.category]) {
+          state.stats.topicStats[q.category] = { total: 0, correct: 0 };
+        }
+        state.stats.topicStats[q.category].total += 1;
+        state.stats.topicStats[q.category].correct += isCorrect ? 1 : 0;
+        saveStats();
+
+        if (!isCorrect) {
+          addToWrongBook(q.id, optIdx);
+        } else {
+          removeFromWrongBook(q.id);
+        }
+      }
+
+      renderTest();
+    }
+
+    function toggleBookmark(qId) {
+      state.bookmarked[qId] = !state.bookmarked[qId];
+      renderTest();
+    }
+
+    function jumpToQuestion(idx) {
+      state.currentQuestionIdx = idx;
+      renderTest();
+    }
+
+    function prevQuestion() {
+      if (state.currentQuestionIdx > 0) {
+        state.currentQuestionIdx--;
+        renderTest();
+      }
+    }
+
+    function nextQuestion() {
+      if (state.currentQuestionIdx < state.currentTestQuestions.length - 1) {
+        state.currentQuestionIdx++;
+        renderTest();
+      }
+    }
+
+    function abortQuiz() {
+      if (confirm("確定要中止目前測驗並返回首頁嗎？進度將不予保存。")) {
+        if (state.timerIntervalId) clearInterval(state.timerIntervalId);
+        switchTab('home');
+      }
+    }
+
+    // --- 11. 錯題簿的核心讀寫 ---
+    function addToWrongBook(qId, selectedOptIdx) {
+      if (state.wrongBook.some(item => item.qId === qId)) return;
+      state.wrongBook.push({ qId, selectedOptIdx, addedAt: Date.now() });
+      saveWrongBook();
+    }
+
+    function removeFromWrongBook(qId) {
+      state.wrongBook = state.wrongBook.filter(item => item.qId !== qId);
+      saveWrongBook();
+    }
+
+    // --- 12. 提交試卷 (僅在 Exam 考試模式下整合結算) ---
+    function submitExam() {
+      if (state.timerIntervalId) {
+        clearInterval(state.timerIntervalId);
+        state.timerIntervalId = null;
+      }
+
+      // 檢查是否還有未作答
+      const unanswered = state.currentTestQuestions.filter(q => state.userAnswers[q.id] === undefined);
+      if (unanswered.length > 0) {
+        if (!confirm(`您還有 ${unanswered.length} 題未作答，確定要直接交卷嗎？`)) {
+          // 重啟計時器
+          state.timerIntervalId = setInterval(() => {
+            state.elapsedTime++;
+            const timerDisplay = document.getElementById('timer-display');
+            if (timerDisplay) timerDisplay.textContent = `⏱️ ${formatTime(state.elapsedTime)}`;
+          }, 1000);
+          return;
+        }
+      }
+
+      // 一次性結算
+      state.currentTestQuestions.forEach(q => {
+        const uAns = state.userAnswers[q.id];
+        const isCorrect = uAns === q.answer;
+
+        if (isCorrect) {
+          removeFromWrongBook(q.id);
+        } else {
+          addToWrongBook(q.id, uAns !== undefined ? uAns : -1);
+        }
+
+        if (state.testMode === "exam") {
+          state.stats.correctCount += isCorrect ? 1 : 0;
+          state.stats.incorrectCount += isCorrect ? 0 : 1;
+
+          if (!state.stats.topicStats[q.category]) {
+            state.stats.topicStats[q.category] = { total: 0, correct: 0 };
+          }
+          state.stats.topicStats[q.category].total += 1;
+          state.stats.topicStats[q.category].correct += isCorrect ? 1 : 0;
+        }
+      });
+
+      if (state.testMode === "exam") {
+        state.stats.examsTaken += 1;
+      }
+      saveStats();
+      switchTab('result');
+    }
+
+    // --- 13. 頁面 3: 測驗分析與詳解報告 ---
+    function renderResult() {
+      const container = document.getElementById('app-container');
+      const correctCount = state.currentTestQuestions.filter(q => state.userAnswers[q.id] === q.answer).length;
+      const rate = Math.round((correctCount / state.currentTestQuestions.length) * 100);
+
+      // 本卷詳解流
+      const questionsReportHtml = state.currentTestQuestions.map((q, idx) => {
+        const uAns = state.userAnswers[q.id];
+        const isCorrect = uAns === q.answer;
+
+        return `
+          <div class="p-5 rounded-xl border-2 transition ${isCorrect ? 'border-emerald-100 bg-emerald-50/10' : 'border-rose-100 bg-rose-50/10'}">
+            <div class="flex justify-between items-start mb-3">
+              <span class="text-xs font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                第 ${idx + 1} 題 (${q.category})
+              </span>
+              <span class="text-xs font-bold px-2 py-0.5 rounded ${isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                ${isCorrect ? "✓ 答對" : "✗ 答錯 / 未填"}
+              </span>
+            </div>
+
+            <div class="text-slate-800 font-medium text-base mb-3 leading-relaxed latex-text" data-text="${q.question}"></div>
+            ${getSvgHtml(q.svg)}
+
+            <!-- 選項回顧 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-4">
+              ${q.options.map((opt, optIdx) => {
+                const isSelected = uAns === optIdx;
+                const isCorrectOpt = optIdx === q.answer;
+                let optStyle = "border-slate-200 bg-white text-slate-700";
+                if (isCorrectOpt) {
+                  optStyle = "border-emerald-500 bg-emerald-50/80 font-bold text-emerald-900";
+                } else if (isSelected) {
+                  optStyle = "border-rose-300 bg-rose-50/80 text-rose-900";
+                }
+                return `
+                  <div class="p-2.5 rounded-lg border text-xs flex items-center gap-2 ${optStyle}">
+                    <span class="font-black">(${["A", "B", "C", "D"][optIdx]})</span>
+                    <span class="latex-text" data-text="${opt}"></span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- 解析 -->
+            <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 mt-3">
+              <div class="text-xs font-bold text-slate-700 mb-1">【資優解析】：</div>
+              <p class="text-xs text-slate-600 leading-relaxed whitespace-pre-line latex-text" data-text="${q.explanation}"></p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-6 fade-in">
+          <!-- 戰績概覽面板 -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+            <div class="text-center max-w-md mx-auto mb-8">
+              <div class="text-4xl mb-2">🏆</div>
+              <h2 class="text-2xl font-bold text-slate-800 mb-1">測驗完成！評估分析報告</h2>
+              <p class="text-slate-500 text-sm">測驗範疇：${state.selectedCategory} | 耗時 ${formatTime(state.elapsedTime)}</p>
+              
+              <!-- 分數圓環 -->
+              <div class="relative w-40 h-40 mx-auto mt-6 flex items-center justify-center bg-slate-50 rounded-full border-4 border-emerald-500/30">
+                <div class="absolute inset-2 bg-white rounded-full shadow-inner flex flex-col justify-center items-center">
+                  <span class="text-xs text-slate-400 font-bold">答對率</span>
+                  <span class="text-3xl font-black text-slate-800">${rate}%</span>
+                  <span class="text-xs text-emerald-600 font-semibold mt-1">
+                    ${correctCount} / ${state.currentTestQuestions.length} 題
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 返回與重測按鈕 -->
+            <div class="flex flex-col sm:flex-row gap-3 max-w-xl mx-auto border-t border-slate-100 pt-6">
+              <button onclick="switchTab('home')" class="flex-1 py-3 bg-slate-900 hover:bg-slate-850 text-white rounded-xl font-bold text-sm transition">
+                🏠 回到模擬測驗大廳
+              </button>
+              <button onclick="startQuiz(true)" ${state.wrongBook.length === 0 ? 'disabled' : ''} class="flex-1 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-sm shadow transition disabled:bg-slate-100 disabled:text-slate-400">
+                🔄 立即重測本卷錯題 (${state.currentTestQuestions.filter(q => state.userAnswers[q.id] !== q.answer).length} 題)
+              </button>
+            </div>
+          </div>
+
+          <!-- 深度解析清單 -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+            <h3 class="font-bold text-slate-800 text-lg mb-6 border-b border-slate-100 pb-3">
+              🔍 本次測驗試卷深度解析全覽
+            </h3>
+            <div class="space-y-8">
+              ${questionsReportHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      renderMathFormulas();
+    }
+
+    // --- 14. 頁面 4: 錯題簿溫故本 ---
+    function renderWrongBook() {
+      const container = document.getElementById('app-container');
+
+      if (state.wrongBook.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 fade-in">
+            <div class="text-center py-16 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              <div class="text-5xl mb-3">🍀</div>
+              <h3 class="font-bold text-slate-600 text-base">空空如也！目前沒有任何錯題</h3>
+              <p class="text-xs text-slate-400 mt-1">恭喜您，所有解答過的資優問題都一次性拿下了！</p>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const listHtml = state.wrongBook.map((wb, index) => {
+        const q = qBank.find(item => item.id === wb.qId);
+        if (!q) return '';
+
+        return `
+          <div class="p-5 rounded-xl border border-slate-200 bg-white hover:shadow-md transition duration-200 relative">
+            <div class="flex justify-between items-center mb-3">
+              <span class="text-xs bg-rose-50 text-rose-700 px-2.5 py-0.5 rounded-full font-bold">
+                錯題 ${index + 1} • ${q.category}
+              </span>
+              <button onclick="forceRemoveWrong(${q.id})" class="text-xs text-slate-400 hover:text-rose-500 font-semibold" title="從錯題本中強制移除">
+                ❌ 已掌握，移除
+              </button>
+            </div>
+
+            <div class="text-slate-800 font-medium text-sm mb-3 latex-text" data-text="${q.question}"></div>
+            ${getSvgHtml(q.svg)}
+
+            <!-- 解析展開 -->
+            <div class="bg-rose-50/30 p-4 rounded-lg border border-rose-100 mt-4">
+              <div class="text-xs font-bold text-rose-800 mb-1">【答對關鍵與詳細解答】：</div>
+              <p class="text-xs text-slate-600 leading-relaxed whitespace-pre-line latex-text" data-text="${q.explanation}"></p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-6 fade-in">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-slate-100 pb-4 mb-6">
+              <div>
+                <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <span>📚</span> 高效錯題溫故本
+                </h2>
+                <p class="text-xs text-slate-500">此處記錄您曾答錯的題目。若重測答對，錯題會自動功成身退、自本中移出。</p>
+              </div>
+              <button onclick="startQuiz(true)" class="px-5 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm rounded-lg shadow transition">
+                🔥 啟動錯題重新測試 (${state.wrongBook.length})
+              </button>
+            </div>
+
+            <div class="space-y-6">
+              ${listHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      renderMathFormulas();
+    }
+
+    function forceRemoveWrong(qId) {
+      removeFromWrongBook(qId);
+      renderWrongBook();
+    }
+
+    // --- 15. 頁面 5: 題庫完整瀏覽研究 ---
+    function renderBrowse() {
+      const container = document.getElementById('app-container');
+
+      // 取得經過篩選的題目
+      const filtered = qBank.filter(q => {
+        const catMatch = state.selectedCategory === "全部" || q.category === state.selectedCategory;
+        const diffMatch = state.selectedDifficulty === "全部" || q.difficulty === state.selectedDifficulty;
+        return catMatch && diffMatch;
+      });
+
+      const browseListHtml = filtered.map(q => {
+        return `
+          <div class="p-5 rounded-xl border border-slate-200 bg-white">
+            <div class="flex justify-between items-center mb-3">
+              <span class="text-xs bg-sky-50 text-sky-800 px-2 py-0.5 rounded font-black">
+                NO.${q.id} • ${q.category}
+              </span>
+              <span class="text-xs px-2 py-0.5 rounded font-bold ${
+                q.difficulty === '易' ? 'bg-green-50 text-green-700' :
+                q.difficulty === '中' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
+              }">
+                難度: ${q.difficulty}
+              </span>
+            </div>
+
+            <div class="text-slate-800 font-medium text-sm mb-2 leading-relaxed latex-text" data-text="${q.question}"></div>
+            ${getSvgHtml(q.svg)}
+
+            <!-- 摺疊詳解面板 -->
+            <details class="group mt-4 border-t border-slate-100 pt-3">
+              <summary class="text-xs font-bold text-slate-500 hover:text-emerald-600 cursor-pointer list-none flex items-center justify-between">
+                <span>💡 點擊「展開」完整資優方程式詳解</span>
+                <span class="transition-transform group-open:rotate-180">▼</span>
+              </summary>
+              <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 mt-2 text-xs text-slate-600 leading-relaxed whitespace-pre-line animate-fadeIn latex-text" data-text="${q.explanation}"></div>
+            </details>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 fade-in">
+          <div class="border-b border-slate-100 pb-4 mb-6">
+            <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+              <span>🔍</span> 200 題完整資優題庫研究室
+            </h2>
+            <p class="text-xs text-slate-500">在此可以直接瀏覽所有資優題目，免除考試壓力，點擊詳解即可深入研讀解題技巧。</p>
+          </div>
+
+          <!-- 篩選控制器 -->
+          <div class="flex flex-wrap gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs sm:text-sm">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-600">範疇:</span>
+              <select id="browse-cat-select" onchange="onBrowseFilterChange()" class="bg-white border rounded px-2.5 py-1 text-xs">
+                ${["全部", "數論基礎", "幾何圖形", "應用計算", "邏輯與組合"].map(c => `
+                  <option value="${c}" ${state.selectedCategory === c ? 'selected' : ''}>${c}</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-600">難度:</span>
+              <select id="browse-diff-select" onchange="onBrowseFilterChange()" class="bg-white border rounded px-2.5 py-1 text-xs">
+                ${["全部", "易", "中", "難"].map(d => `
+                  <option value="${d}" ${state.selectedDifficulty === d ? 'selected' : ''}>${d}</option>
+                `).join('')}
+              </select>
+            </div>
+            
+            <span class="text-xs text-slate-400 self-center">
+              篩選出 ${filtered.length} 題
+            </span>
+          </div>
+
+          <div class="space-y-6">
+            ${browseListHtml}
+          </div>
+        </div>
+      `;
+
+      renderMathFormulas();
+    }
+
+    function onBrowseFilterChange() {
+      state.selectedCategory = document.getElementById('browse-cat-select').value;
+      state.selectedDifficulty = document.getElementById('browse-diff-select').value;
+      renderBrowse();
+    }
+
+    // --- 16. 頁面 6: 統計圖表與學力診斷 ---
+    function renderStats() {
+      const container = document.getElementById('app-container');
+      const totalAnswers = state.stats.correctCount + state.stats.incorrectCount;
+
+      const topicsHtml = ["數論基礎", "幾何圖形", "應用計算", "邏輯與組合"].map(cat => {
+        const catStats = state.stats.topicStats[cat] || { total: 0, correct: 0 };
+        const rate = catStats.total > 0 ? Math.round((catStats.correct / catStats.total) * 100) : 0;
+        return `
+          <div class="p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <div class="flex justify-between items-center mb-2 text-xs sm:text-sm">
+              <span class="font-bold text-slate-700">${cat}</span>
+              <span class="text-slate-500 font-medium">
+                正確率 ${rate}%（答對 ${catStats.correct} 題 / 共答 ${catStats.total} 題）
+              </span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+              <div class="bg-gradient-to-r from-emerald-400 to-emerald-600 h-full rounded-full transition-all duration-500" style="width: ${rate}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-6 fade-in">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-4 mb-6">
+              <div>
+                <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <span>📈</span> 智能學習弱點分析與統計
+                </h2>
+                <p class="text-xs text-slate-500">根據您的答題歷程，動態產生的多維度數學學力分析圖表。</p>
+              </div>
+              <button onclick="resetStats()" class="px-3 py-1.5 border border-rose-200 text-rose-500 text-xs font-bold rounded-lg hover:bg-rose-50 transition">
+                🗑️ 重設歷史紀錄
+              </button>
+            </div>
+
+            <!-- 三大核心指標卡 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+              <div class="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 rounded-xl p-5 text-center">
+                <span class="text-xs font-bold text-emerald-800 block mb-1">完成練習與考試總數</span>
+                <span class="text-3xl font-black text-emerald-900">${totalAnswers} 次</span>
+              </div>
+              <div class="bg-gradient-to-br from-sky-50 to-indigo-50 border border-sky-100 rounded-xl p-5 text-center">
+                <span class="text-xs font-bold text-sky-800 block mb-1">精準答對題數</span>
+                <span class="text-3xl font-black text-sky-900">${state.stats.correctCount} 題</span>
+              </div>
+              <div class="bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-100 rounded-xl p-5 text-center">
+                <span class="text-xs font-bold text-rose-800 block mb-1">尚未突破弱點（錯題數）</span>
+                <span class="text-3xl font-black text-rose-900">${state.wrongBook.length} 題</span>
+              </div>
+            </div>
+
+            <!-- 條形學力統計 -->
+            <div>
+              <h3 class="font-bold text-slate-700 text-base mb-4 flex items-center gap-1.5">
+                <span>📊</span> 各數學領域範疇學力統計
+              </h3>
+              <div class="space-y-4">
+                ${topicsHtml}
+              </div>
+            </div>
+
+            <div class="mt-8 p-4 bg-emerald-50/50 border border-emerald-100 rounded-xl text-xs text-slate-600 leading-relaxed">
+              <span class="font-bold text-emerald-800 block mb-1">💡 智能家教溫馨建議：</span>
+              資優數學重在獨立思考與探索。如果發現某個領域正確率低於 70%，建議前往「題庫瀏覽」功能，過濾出該專題，免計時、慢思考，親手在「計算紙」上推導公式。攻克一道難題的收穫，勝過盲目刷十道易題。加油！
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function resetStats() {
+      if (confirm("確定要重設您所有的學習統計與錯題記錄嗎？此動作無法復原。")) {
+        state.stats = { correctCount: 0, incorrectCount: 0, examsTaken: 0, topicStats: {} };
+        state.wrongBook = [];
+        saveStats();
+        saveWrongBook();
+        switchTab('stats');
+      }
+    }
+
+
+    // --- 17. 虛擬電子計算紙 (Scratchpad Canvas) 引擎 ---
+    const canvas = document.getElementById('scratchpad-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    let isDrawing = false;
+    let canvasColor = "#3b82f6";
+    let canvasLineWidth = 3;
+    let canvasHistory = [];
+
+    function toggleScratchpad(show) {
+      const overlay = document.getElementById('scratchpad-overlay');
+      if (show) {
+        overlay.classList.remove('translate-x-full');
+        // 初始化畫布大小
+        setTimeout(initCanvas, 310);
+      } else {
+        overlay.classList.add('translate-x-full');
+      }
+    }
+
+    function initCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      
+      // Retina 螢幕高 DPI 處理
+      canvas.width = rect.width * 2;
+      canvas.height = rect.height * 2;
+      ctx.scale(2, 2);
+      
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      
+      // 填充白底
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      
+      // 重新加載歷史快照或儲存初始空白
+      canvasHistory = [canvas.toDataURL()];
+      updateUndoButtonState();
+    }
+
+    function saveCanvasState() {
+      canvasHistory.push(canvas.toDataURL());
+      updateUndoButtonState();
+    }
+
+    function updateUndoButtonState() {
+      const undoBtn = document.getElementById('canvas-undo-btn');
+      if (undoBtn) undoBtn.disabled = canvasHistory.length <= 1;
+    }
+
+    function undoCanvas() {
+      if (canvasHistory.length <= 1) return;
+      canvasHistory.pop(); // 彈出當前
+      const prevStateUrl = canvasHistory[canvasHistory.length - 1];
+      
+      const img = new Image();
+      img.src = prevStateUrl;
+      img.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width / 2, canvas.height / 2);
+        updateUndoButtonState();
+      };
+    }
+
+    function clearCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      saveCanvasState();
+    }
+
+    function setCanvasColor(color, btn) {
+      canvasColor = color;
+      
+      // 更新按鈕聚焦效果
+      const buttons = document.querySelectorAll('.canvas-color-btn');
+      buttons.forEach(b => {
+        b.classList.remove('ring-2', 'ring-slate-400', 'scale-110');
+      });
+      if (btn) btn.classList.add('ring-2', 'ring-slate-400', 'scale-110');
+    }
+
+    function updateLineWidth(val) {
+      canvasLineWidth = Number(val);
+      document.getElementById('linewidth-display').textContent = `${val}px`;
+    }
+
+    // 計算手勢與滑鼠座標
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function startDrawing(e) {
+      e.preventDefault();
+      const coords = getCanvasCoords(e);
+      ctx.beginPath();
+      ctx.moveTo(coords.x, coords.y);
+      ctx.strokeStyle = canvasColor;
+      ctx.lineWidth = canvasLineWidth;
+      isDrawing = true;
+    }
+
+    function draw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const coords = getCanvasCoords(e);
+      ctx.lineTo(coords.x, coords.y);
+      ctx.stroke();
+    }
+
+    function stopDrawing() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      saveCanvasState();
+    }
+
+    // 註冊畫布事件偵聽器
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseleave', stopDrawing);
+
+    canvas.addEventListener('touchstart', startDrawing);
+    canvas.addEventListener('touchmove', draw);
+    canvas.addEventListener('touchend', stopDrawing);
+
+    // 視窗 resize 後自動重適配
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('scratchpad-overlay').classList.contains('translate-x-full')) {
+        // 暫時重配以保持流暢，注意會清空。如要保留可以在此處縮放 img。
+        initCanvas();
+      }
+    });
+
+    // --- 18. 初始化裝載 ---
+    window.onload = function() {
+      updateWrongBadge();
+      switchTab('home');
+    };
+  </script>
+</body>
+</html>
